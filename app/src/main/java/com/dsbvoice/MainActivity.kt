@@ -92,6 +92,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 status.text = "Reading the current screen."
             }
         }
+        val pauseReading = makeButton("Pause reading") { DsbAccessibilityService.pauseReading(); status.text = "Reading paused." }
+        val resumeReading = makeButton("Resume reading") { DsbAccessibilityService.resumeReading(); status.text = "Reading resumed." }
+        val nextItem = makeButton("Next item") { DsbAccessibilityService.nextItem(); status.text = "Moving to the next item." }
+        val previousItem = makeButton("Previous item") { DsbAccessibilityService.previousItem(); status.text = "Moving to the previous item." }
         val enableService = makeButton("Set up screen reading") {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }.apply {
@@ -165,6 +169,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         layout.addView(serviceStatus, matchWrap())
         layout.addView(readingSwitch, matchWrap())
         layout.addView(readScreen, matchWrap())
+        layout.addView(pauseReading, matchWrap())
+        layout.addView(resumeReading, matchWrap())
+        layout.addView(nextItem, matchWrap())
+        layout.addView(previousItem, matchWrap())
         layout.addView(enableService, matchWrap())
         layout.addView(status, matchWrap())
         layout.addView(heardText, matchWrap())
@@ -269,6 +277,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     status.text = "Screen reading is off. Turn it on first."
                     speaker?.speak(status.text.toString(), TextToSpeech.QUEUE_FLUSH, null, "dsb-command")
                 }
+            }
+            command == "pause reading" || command == "pause" -> {
+                DsbAccessibilityService.pauseReading()
+                status.text = "Reading paused."
+                speaker?.speak(status.text.toString(), TextToSpeech.QUEUE_FLUSH, null, "dsb-command")
+            }
+            command == "resume reading" || command == "resume" -> {
+                DsbAccessibilityService.resumeReading()
+                status.text = "Reading resumed."
+            }
+            command == "next item" || command == "next" -> {
+                DsbAccessibilityService.nextItem()
+                status.text = "Moving to the next item."
+            }
+            command == "previous item" || command == "previous" -> {
+                DsbAccessibilityService.previousItem()
+                status.text = "Moving to the previous item."
             }
             command == "stop reading" || command == "be quiet" || command == "stop speaking" -> {
                 DsbAccessibilityService.stopSpeaking()
