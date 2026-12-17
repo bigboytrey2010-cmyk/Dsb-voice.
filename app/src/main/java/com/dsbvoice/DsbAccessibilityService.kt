@@ -35,10 +35,13 @@ class DsbAccessibilityService : AccessibilityService(), TextToSpeech.OnInitListe
         if (event == null || !isScreenReadingEnabled()) return
         when (event.eventType) {
             AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED,
+            AccessibilityEvent.TYPE_VIEW_FOCUSED,
             AccessibilityEvent.TYPE_VIEW_CLICKED,
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
             AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED -> announceEvent(event)
-            AccessibilityEvent.TYPE_VIEW_SCROLLED -> readVisibleScreen()
+            // Scrolling changes the viewport; it is not a request to reread the whole screen.
+            // Focus events announce the item reached by TalkBack-style navigation.
+            AccessibilityEvent.TYPE_VIEW_SCROLLED -> Unit
             AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> announceTypedText(event)
         }
     }
@@ -49,13 +52,44 @@ class DsbAccessibilityService : AccessibilityService(), TextToSpeech.OnInitListe
 
     private fun announceEvent(event: AccessibilityEvent) {
         val pieces = mutableListOf<String>()
-        event.text?.forEach { item ->
-            val value = item?.toString()?.trim().orEmpty()
-            if (value.isNotBlank()) pieces.add(value)
+        val source = event.source
+        try {
+            val nodeText = source?.text?.toString()?.trim().orEmpty()
+            val nodeDescription = source?.contentDescription?.toString()?.trim().orEmpty()
+            val eventText = event.text
+                ?.mapNotNull { it?.toString()?.trim()?.takeIf(String::isNotBlank) }
+                ?.distinct()
+                .orEmpty()
+
+            // Prefer the focused node's accessible name. Event text is a fallback,
+            // so the same label is not spoken twice.
+            val label = when {
+                nodeText.isNotBlank() -> nodeText
+                nodeDescription.isNotBlank() -> nodeDescription
+                eventText.isNotEmpty() -> eventText.joinToString(" ")
+                !event.contentDescription.isNullOrBlank() -> event.contentDescription.toString().trim()
+                else -> ""
+            }
+            if (label.isNotBlank()) pieces.add(label)
+
+            source?.let { node ->
+                val role = when {
+                    node.isPassword -> "password field"
+                    node.isCheckable && node.isChecked -> "checked"
+                    node.isCheckable -> "not checked"
+                    node.isEditable -> "edit field"
+                    node.isClickable && node.className?.toString()?.contains("Button", true) == true -> "button"
+                    node.isClickable -> "button"
+                    node.className?.toString()?.contains("Switch", true) == true -> "switch"
+                    else -> ""
+                }
+                if (role.isNotBlank() && !label.equals(role, true)) pieces.add(role)
+                if (node.isSelected) pieces.add("selected")
+                if (!node.isEnabled) pieces.add("disabled")
+            }
+        } finally {
+            source?.recycle()
         }
-        event.contentDescription?.toString()?.trim()?.takeIf { it.isNotBlank() }?.let { pieces.add(it) }
-        event.source?.text?.toString()?.trim()?.takeIf { it.isNotBlank() }?.let { pieces.add(it) }
-        event.source?.contentDescription?.toString()?.trim()?.takeIf { it.isNotBlank() }?.let { pieces.add(it) }
         speakOnce(pieces.distinct().joinToString(". ").trim())
     }
 
