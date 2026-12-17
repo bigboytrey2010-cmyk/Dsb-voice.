@@ -10,17 +10,18 @@ class DsbAccessibilityService : AccessibilityService(), TextToSpeech.OnInitListe
     private var speaker: TextToSpeech? = null
     private var lastAnnouncement = ""
     private var lastAnnouncementAt = 0L
+    private val screenItems = mutableListOf<String>()
+    private var currentItem = 0
+    private var paused = false
 
     companion object {
         @Volatile private var activeService: DsbAccessibilityService? = null
-
-        fun readCurrentScreen() {
-            activeService?.readVisibleScreen()
-        }
-
-        fun stopSpeaking() {
-            activeService?.speaker?.stop()
-        }
+        fun readCurrentScreen() { activeService?.readVisibleScreen() }
+        fun stopSpeaking() { activeService?.stopReading() }
+        fun pauseReading() { activeService?.pauseReadingInternal() }
+        fun resumeReading() { activeService?.resumeReadingInternal() }
+        fun nextItem() { activeService?.moveItem(1) }
+        fun previousItem() { activeService?.moveItem(-1) }
     }
 
     override fun onServiceConnected() {
@@ -31,7 +32,6 @@ class DsbAccessibilityService : AccessibilityService(), TextToSpeech.OnInitListe
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null || !isScreenReadingEnabled()) return
-
         when (event.eventType) {
             AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED,
             AccessibilityEvent.TYPE_VIEW_CLICKED,
@@ -53,8 +53,7 @@ class DsbAccessibilityService : AccessibilityService(), TextToSpeech.OnInitListe
         }
         event.contentDescription?.toString()?.trim()?.takeIf { it.isNotBlank() }?.let { pieces.add(it) }
         event.source?.contentDescription?.toString()?.trim()?.takeIf { it.isNotBlank() }?.let { pieces.add(it) }
-        val announcement = pieces.distinct().joinToString(". ").trim()
-        speakOnce(announcement)
+        speakOnce(pieces.distinct().joinToString(". ").trim())
     }
 
     private fun readVisibleScreen() {
@@ -63,18 +62,30 @@ class DsbAccessibilityService : AccessibilityService(), TextToSpeech.OnInitListe
             speakOnce("I can't read this screen.")
             return
         }
-        val lines = mutableListOf<String>()
-        collectText(root, lines, 0)
+        screenItems.clear()
+        collectText(root, screenItems, 0)
         root.recycle()
-        val text = lines.distinct().take(45).joinToString(". ")
-        speakOnce(if (text.isBlank()) "I couldn't find readable text on this screen." else text)
+        val unique = screenItems.distinct().take(60)
+        screenItems.clear()
+        screenItems.addAll(unique)
+        currentItem = 0
+        paused = false
+        if (screenItems.isEmpty()) {
+            speakOnce("I couldn't find readable text or image descriptions on this screen.")
+        } else {
+            speakCurrentItem()
+        }
     }
 
     private fun collectText(node: AccessibilityNodeInfo, output: MutableList<String>, depth: Int) {
         if (depth > 18 || output.size >= 60) return
         val label = node.text?.toString()?.trim().orEmpty()
         val description = node.contentDescription?.toString()?.trim().orEmpty()
-        val chosen = if (label.isNotBlank()) label else description
+        val chosen = when {
+            label.isNotBlank() && description.isNotBlank() && !label.equals(description, true) -> "$label. $description"
+            label.isNotBlank() -> label
+            else -> description
+        }
         if (chosen.isNotBlank()) output.add(chosen)
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
@@ -83,8 +94,47 @@ class DsbAccessibilityService : AccessibilityService(), TextToSpeech.OnInitListe
         }
     }
 
+    private fun speakCurrentItem() {
+        if (paused || screenItems.isEmpty()) return
+        val item = screenItems.getOrNull(currentItem) ?: return
+        speaker?.speak("Item ${currentItem + 1} of ${screenItems.size}. $item", TextToSpeech.QUEUE_FLUSH, null, "dsb-item")
+    }
+
+    private fun pauseReadingInternal() {
+        if (screenItems.isEmpty()) return
+        paused = true
+        speaker?.stop()
+        speaker?.speak("Reading paused.", TextToSpeech.QUEUE_FLUSH, null, "dsb-pause")
+    }
+
+    private fun resumeReadingInternal() {
+        if (screenItems.isEmpty()) {
+            readVisibleScreen()
+            return
+        }
+        paused = false
+        speakCurrentItem()
+    }
+
+    private fun moveItem(direction: Int) {
+        if (screenItems.isEmpty()) {
+            readVisibleScreen()
+            return
+        }
+        currentItem = (currentItem + direction).coerceIn(0, screenItems.lastIndex)
+        paused = false
+        speakCurrentItem()
+    }
+
+    private fun stopReading() {
+        paused = true
+        screenItems.clear()
+        currentItem = 0
+        speaker?.stop()
+    }
+
     private fun speakOnce(message: String) {
-        if (message.isBlank()) return
+        if (message.isBlank() || paused) return
         val now = System.currentTimeMillis()
         if (message == lastAnnouncement && now - lastAnnouncementAt < 1500L) return
         lastAnnouncement = message
@@ -101,9 +151,7 @@ class DsbAccessibilityService : AccessibilityService(), TextToSpeech.OnInitListe
         }
     }
 
-    override fun onInterrupt() {
-        speaker?.stop()
-    }
+    override fun onInterrupt() { speaker?.stop() }
 
     override fun onDestroy() {
         if (activeService === this) activeService = null
