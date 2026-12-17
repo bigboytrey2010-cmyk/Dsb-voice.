@@ -84,6 +84,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (!checked) DsbAccessibilityService.stopSpeaking()
             }
         }
+        val readAllScreen = makeButton("Read entire screen") {
+            if (!screenReadingEnabled) {
+                status.text = "Turn on DSB Voice screen reading first."
+            } else {
+                DsbAccessibilityService.readAllCurrentScreen()
+                status.text = "Reading the entire screen."
+            }
+        }
         val readScreen = makeButton("Read current screen") {
             if (!screenReadingEnabled) {
                 status.text = "Turn on DSB Voice screen reading first."
@@ -169,6 +177,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         layout.addView(serviceStatus, matchWrap())
         layout.addView(readingSwitch, matchWrap())
         layout.addView(readScreen, matchWrap())
+        layout.addView(readAllScreen, matchWrap())
         layout.addView(pauseReading, matchWrap())
         layout.addView(resumeReading, matchWrap())
         layout.addView(nextItem, matchWrap())
@@ -269,6 +278,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun handleVoiceCommand(spoken: String) {
         val command = spoken.lowercase(Locale.getDefault()).trim()
         when {
+            command.contains("read all screen") || command.contains("read entire screen") -> {
+                if (screenReadingEnabled) {
+                    status.text = "Reading the entire screen."
+                    DsbAccessibilityService.readAllCurrentScreen()
+                } else {
+                    status.text = "Screen reading is off. Turn it on first."
+                    speaker?.speak(status.text.toString(), TextToSpeech.QUEUE_FLUSH, null, "dsb-command")
+                }
+            }
             command.contains("read screen") || command.contains("read this screen") -> {
                 if (screenReadingEnabled) {
                     status.text = "Reading the current screen."
