@@ -2,16 +2,20 @@ package com.dsbvoice
 
 import android.Manifest
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.TextView
 import java.util.Locale
 
@@ -20,9 +24,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var speaker: TextToSpeech? = null
     private lateinit var status: TextView
     private lateinit var heardText: TextView
+    private lateinit var serviceStatus: TextView
+    private val prefs by lazy { getSharedPreferences("dsb_voice_settings", MODE_PRIVATE) }
+    private var speechRate = 1.0f
+    private var speechPitch = 1.0f
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        speechRate = prefs.getFloat("speech_rate", 1.0f)
+        speechPitch = prefs.getFloat("speech_pitch", 1.0f)
         speaker = TextToSpeech(this, this)
         buildScreen()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -30,11 +40,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::serviceStatus.isInitialized) updateServiceStatus()
+    }
+
     private fun buildScreen() {
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(28, 36, 28, 36)
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(28), dp(24), dp(32))
+            contentDescription = "DSB Voice main screen"
         }
         val heading = TextView(this).apply {
             text = "DSB Voice"
@@ -42,51 +58,140 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             gravity = Gravity.CENTER
             contentDescription = "DSB Voice"
         }
-        status = TextView(this).apply {
-            text = "Ready. Press Start Listening."
-            textSize = 20f
+        val intro = TextView(this).apply {
+            text = "Your accessible voice assistant"
+            textSize = 18f
             gravity = Gravity.CENTER
-            setPadding(8, 24, 8, 24)
+            setPadding(0, dp(8), 0, dp(20))
+        }
+        serviceStatus = TextView(this).apply {
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(12), dp(8), dp(12))
+        }
+        val enableService = makeButton("Set up screen reading") {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }.apply {
+            contentDescription = "Open Android Accessibility settings to turn on DSB Voice screen reading"
+        }
+        status = TextView(this).apply {
+            text = "Voice input is ready."
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(16), dp(8), dp(12))
         }
         heardText = TextView(this).apply {
-            text = "Your words will appear here."
+            text = "Your spoken words will appear here."
             textSize = 22f
             gravity = Gravity.CENTER
-            setPadding(8, 20, 8, 20)
+            setPadding(dp(8), dp(12), dp(8), dp(16))
         }
-        val listen = Button(this).apply {
-            text = "Start Listening"
-            textSize = 20f
-            minHeight = 64
-            contentDescription = "Start listening for speech"
-            setOnClickListener { startListening() }
+        val listen = makeButton("Start listening") { startListening() }
+        val stop = makeButton("Stop listening") {
+            recognizer?.stopListening()
+            status.text = "Listening stopped."
         }
-        val stop = Button(this).apply {
-            text = "Stop Listening"
-            textSize = 20f
-            minHeight = 64
-            contentDescription = "Stop listening"
-            setOnClickListener {
-                recognizer?.stopListening()
-                status.text = "Listening stopped."
-            }
+        val speak = makeButton("Speak my last words") {
+            speaker?.speak(heardText.text.toString(), TextToSpeech.QUEUE_FLUSH, null, "dsb-last-words")
         }
-        val speak = Button(this).apply {
-            text = "Speak My Last Words"
-            textSize = 20f
-            minHeight = 64
-            contentDescription = "Read aloud the recognized words"
-            setOnClickListener {
-                speaker?.speak(heardText.text.toString(), TextToSpeech.QUEUE_FLUSH, null, "dsb-last-words")
-            }
+
+        val rateLabel = TextView(this).apply {
+            textSize = 18f
+            text = "Speech speed"
+            setPadding(0, dp(18), 0, dp(4))
         }
-        layout.addView(heading)
-        layout.addView(status)
-        layout.addView(heardText)
-        layout.addView(listen)
-        layout.addView(stop)
-        layout.addView(speak)
+        val rateValue = TextView(this).apply { textSize = 16f }
+        val rateSlider = SeekBar(this).apply {
+            max = 15
+            progress = ((speechRate - 0.5f) * 10).toInt().coerceIn(0, 15)
+            contentDescription = "Speech speed, from slower to faster"
+            setOnSeekBarChangeListener(sliderListener { value ->
+                speechRate = 0.5f + value / 10f
+                prefs.edit().putFloat("speech_rate", speechRate).apply()
+                rateValue.text = String.format(Locale.US, "%.1fx", speechRate)
+                speaker?.setSpeechRate(speechRate)
+            })
+        }
+        rateValue.text = String.format(Locale.US, "%.1fx", speechRate)
+
+        val pitchLabel = TextView(this).apply {
+            textSize = 18f
+            text = "Voice pitch"
+            setPadding(0, dp(14), 0, dp(4))
+        }
+        val pitchValue = TextView(this).apply { textSize = 16f }
+        val pitchSlider = SeekBar(this).apply {
+            max = 15
+            progress = ((speechPitch - 0.5f) * 10).toInt().coerceIn(0, 15)
+            contentDescription = "Voice pitch, from lower to higher"
+            setOnSeekBarChangeListener(sliderListener { value ->
+                speechPitch = 0.5f + value / 10f
+                prefs.edit().putFloat("speech_pitch", speechPitch).apply()
+                pitchValue.text = String.format(Locale.US, "%.1fx", speechPitch)
+                speaker?.setPitch(speechPitch)
+            })
+        }
+        pitchValue.text = String.format(Locale.US, "%.1fx", speechPitch)
+
+        val testVoice = makeButton("Test voice settings") {
+            speaker?.speak("Hello. This is DSB Voice.", TextToSpeech.QUEUE_FLUSH, null, "dsb-test")
+        }
+
+        layout.addView(heading, matchWrap())
+        layout.addView(intro, matchWrap())
+        layout.addView(serviceStatus, matchWrap())
+        layout.addView(enableService, matchWrap())
+        layout.addView(status, matchWrap())
+        layout.addView(heardText, matchWrap())
+        layout.addView(listen, matchWrap())
+        layout.addView(stop, matchWrap())
+        layout.addView(speak, matchWrap())
+        layout.addView(rateLabel, matchWrap())
+        layout.addView(rateSlider, matchWrap())
+        layout.addView(rateValue, matchWrap())
+        layout.addView(pitchLabel, matchWrap())
+        layout.addView(pitchSlider, matchWrap())
+        layout.addView(pitchValue, matchWrap())
+        layout.addView(testVoice, matchWrap())
         setContentView(layout)
+        updateServiceStatus()
+    }
+
+    private fun makeButton(label: String, action: () -> Unit) = Button(this).apply {
+        text = label
+        textSize = 18f
+        minHeight = dp(60)
+        isAllCaps = false
+        setOnClickListener { action() }
+    }
+
+    private fun sliderListener(onChange: (Int) -> Unit) = object : SeekBar.OnSeekBarChangeListener {
+        override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+            if (fromUser) onChange(progress)
+        }
+        override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+        override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+    }
+
+    private fun matchWrap() = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT
+    )
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun updateServiceStatus() {
+        val enabled = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty().split(':').any {
+            ComponentName.unflattenFromString(it)?.className == DsbAccessibilityService::class.java.name
+        }
+        serviceStatus.text = if (enabled) {
+            "Screen reading is ON."
+        } else {
+            "Screen reading is OFF. Use the setup button to enable it."
+        }
     }
 
     private fun startListening() {
@@ -130,7 +235,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onInit(statusCode: Int) {
-        if (statusCode == TextToSpeech.SUCCESS) speaker?.language = Locale.getDefault()
+        if (statusCode == TextToSpeech.SUCCESS) {
+            speaker?.language = Locale.getDefault()
+            speaker?.setSpeechRate(speechRate)
+            speaker?.setPitch(speechPitch)
+        }
     }
 
     override fun onDestroy() {
