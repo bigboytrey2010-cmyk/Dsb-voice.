@@ -1,23 +1,31 @@
 # DSB Voice
 
-DSB Voice is an Android accessibility assistant prototype. It is being developed with large controls and screen-reader-friendly labels.
+DSB Voice is an Android accessibility voice assistant prototype with large controls and screen-reader-friendly labels.
 
-## Current prototype features
-- Speech-to-text input using Android speech recognition
-- Text-to-speech playback of recognized words
-- Adjustable speech speed and pitch
-- Optional Android Accessibility Service that speaks accessibility-focused items, selected screen changes, and notification event text
-- Setup button that opens Android Accessibility settings
+## Features
+- Speech-to-text using Android speech recognition
+- Text-to-speech playback with adjustable speech speed and pitch
+- Accessibility service that announces accessibility focus, clicks, window changes, and notification event text
+- Read Current Screen command that reads available on-screen labels and text
+- Screen-reading on/off switch inside the app
+- Spoken commands: "read screen", "stop reading", "start reading", "turn screen reading off", and "open accessibility settings"
+- Scroll-event reading to announce visible screen content after scrolling
+- Repeated announcement filtering to reduce duplicate speech
 
-## Important accessibility permission
-To use screen reading, open DSB Voice and choose **Set up screen reading**. In Android Accessibility settings, select **DSB Voice Screen Reader** and turn it on. Android will show a sensitive-permission warning because accessibility services can observe screen content. Enable it only if you understand and want this behavior. The current prototype processes announcements on-device and contains no code to send screen text to a server.
+## Set up screen reading
+1. Open DSB Voice.
+2. Turn on the DSB Voice screen-reading switch.
+3. Choose **Set up screen reading**.
+4. In Android Accessibility settings, select DSB Voice and enable the service.
 
-If you already use TalkBack, DSB Voice may speak at the same time and cause duplicate announcements. You can turn DSB Voice off again from Android Accessibility settings.
+Android displays a sensitive-permission warning because accessibility services can observe screen content. Enable it only if you understand and want this behavior. The app's screen-reading code processes text on-device and does not send screen text to a server.
+
+If TalkBack is also enabled, both services may still speak some of the same content. DSB Voice filters repeated announcements and avoids ordinary input-focus events, but Android does not provide a reliable way for one accessibility service to silence another. You can turn DSB Voice announcements off with the in-app switch or disable its service in Android settings.
 
 ## Build
-Open the repository in Android Studio, sync Gradle, and run the app on an Android device. The project uses Android Gradle Plugin 8.7.3, Kotlin 2.0.21, compile SDK 35, and Java 17 for the build.
+Open the repository in Android Studio, sync Gradle, and run the app on an Android device. The project uses Android Gradle Plugin 8.7.3, Kotlin 2.0.21, compile SDK 35, and Java 17.
 
-A GitHub Actions workflow is included at `.github/workflows/android.yml`. It builds a debug APK on pushes to the main branch and can publish the APK as a workflow artifact when the workflow succeeds. The workflow installs Android platform-tools, API 35, and build-tools 35.0.0.
+GitHub Actions builds a debug APK on pushes to the main branch. When the build succeeds, download the **dsb-voice-debug-apk** artifact from the workflow run.
 
-## Current limitations
-This is an early prototype, not a finished screen reader. It currently announces accessibility focus, view focus/click, window changes, and notification event text; it does not yet provide full swipe-based focus navigation, a dedicated notification-listener feature, or a signed release APK.
+## Important limitations
+This is an accessibility assistant prototype, not a complete replacement for TalkBack. Screen reading depends on apps exposing accessible text and labels. Voice commands are processed after the user taps **Start listening**; this is not an always-listening wake-word assistant. A signed release APK and Play Store release have not been created.
