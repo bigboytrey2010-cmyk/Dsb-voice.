@@ -39,6 +39,7 @@ class DsbAccessibilityService : AccessibilityService(), TextToSpeech.OnInitListe
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
             AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED -> announceEvent(event)
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> readVisibleScreen()
+            AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> announceTypedText(event)
         }
     }
 
@@ -53,8 +54,24 @@ class DsbAccessibilityService : AccessibilityService(), TextToSpeech.OnInitListe
             if (value.isNotBlank()) pieces.add(value)
         }
         event.contentDescription?.toString()?.trim()?.takeIf { it.isNotBlank() }?.let { pieces.add(it) }
+        event.source?.text?.toString()?.trim()?.takeIf { it.isNotBlank() }?.let { pieces.add(it) }
         event.source?.contentDescription?.toString()?.trim()?.takeIf { it.isNotBlank() }?.let { pieces.add(it) }
         speakOnce(pieces.distinct().joinToString(". ").trim())
+    }
+
+    private fun announceTypedText(event: AccessibilityEvent) {
+        // Never speak password fields or password entry events.
+        if (event.isPassword) return
+        val fullText = event.text?.lastOrNull()?.toString().orEmpty()
+        if (fullText.isBlank()) return
+        val start = event.fromIndex.coerceAtLeast(0)
+        val count = event.addedCount.coerceAtLeast(0)
+        val inserted = if (count > 0 && start < fullText.length) {
+            fullText.substring(start, (start + count).coerceAtMost(fullText.length))
+        } else {
+            fullText
+        }
+        if (inserted.isNotBlank()) speakOnce(inserted)
     }
 
     private fun readVisibleScreen() {
