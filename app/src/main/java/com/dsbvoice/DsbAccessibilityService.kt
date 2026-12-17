@@ -3,7 +3,6 @@ package com.dsbvoice
 import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
 import android.speech.tts.TextToSpeech
-import android.util.Log
 import java.util.Locale
 
 class DsbAccessibilityService : AccessibilityService(), TextToSpeech.OnInitListener {
@@ -18,27 +17,41 @@ class DsbAccessibilityService : AccessibilityService(), TextToSpeech.OnInitListe
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
-        val announcement = when (event.eventType) {
+
+        // Use accessibility focus rather than ordinary input focus. This helps
+        // avoid duplicate speech when another screen reader is also running.
+        val shouldRead = when (event.eventType) {
             AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED,
-            AccessibilityEvent.TYPE_VIEW_FOCUSED,
             AccessibilityEvent.TYPE_VIEW_CLICKED,
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
-            AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED -> {
-                val pieces = mutableListOf<String>()
-                event.text?.forEach { text ->
-                    val value = text?.toString()?.trim().orEmpty()
-                    if (value.isNotBlank()) pieces.add(value)
-                }
-                val description = event.source?.contentDescription?.toString()?.trim().orEmpty()
-                if (description.isNotBlank()) pieces.add(description)
-                pieces.distinct().joinToString(". ")
-            }
-            else -> ""
-        }.trim()
+            AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED,
+            AccessibilityEvent.TYPE_VIEW_SCROLLED -> true
+            else -> false
+        }
+        if (!shouldRead) return
 
+        val pieces = mutableListOf<String>()
+        event.text?.forEach { item ->
+            val value = item?.toString()?.trim().orEmpty()
+            if (value.isNotBlank()) pieces.add(value)
+        }
+        val eventDescription = event.contentDescription?.toString()?.trim().orEmpty()
+        if (eventDescription.isNotBlank()) pieces.add(eventDescription)
+        val sourceDescription = event.source?.contentDescription?.toString()?.trim().orEmpty()
+        if (sourceDescription.isNotBlank()) pieces.add(sourceDescription)
+
+        var announcement = pieces.distinct().joinToString(". ").trim()
+
+        // Give useful feedback when a scroll occurs but Android provides no
+        // readable item text for the event.
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED && announcement.isBlank()) {
+            announcement = "Screen content changed."
+        }
         if (announcement.isBlank()) return
+
         val now = System.currentTimeMillis()
-        if (announcement == lastAnnouncement && now - lastAnnouncementAt < 1200L) return
+        if (announcement == lastAnnouncement && now - lastAnnouncementAt < 1500L) return
+
         lastAnnouncement = announcement
         lastAnnouncementAt = now
         speaker?.speak(announcement, TextToSpeech.QUEUE_FLUSH, null, "dsb-screen-reading")
