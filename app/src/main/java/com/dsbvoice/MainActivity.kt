@@ -16,6 +16,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.SeekBar
+import android.widget.Switch
 import android.widget.TextView
 import java.util.Locale
 
@@ -28,11 +29,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val prefs by lazy { getSharedPreferences("dsb_voice_settings", MODE_PRIVATE) }
     private var speechRate = 1.0f
     private var speechPitch = 1.0f
+    private var screenReadingEnabled = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         speechRate = prefs.getFloat("speech_rate", 1.0f)
         speechPitch = prefs.getFloat("speech_pitch", 1.0f)
+        screenReadingEnabled = prefs.getBoolean("screen_reading_enabled", true)
         speaker = TextToSpeech(this, this)
         buildScreen()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -68,6 +71,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             textSize = 18f
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(12), dp(8), dp(12))
+        }
+        val readingSwitch = Switch(this).apply {
+            text = "DSB Voice screen reading"
+            textSize = 18f
+            isChecked = screenReadingEnabled
+            contentDescription = "Turn DSB Voice screen reading on or off"
+            setOnCheckedChangeListener { _, checked ->
+                screenReadingEnabled = checked
+                prefs.edit().putBoolean("screen_reading_enabled", checked).apply()
+                status.text = if (checked) "Screen reading is on." else "Screen reading is off."
+                if (!checked) DsbAccessibilityService.stopSpeaking()
+            }
+        }
+        val readScreen = makeButton("Read current screen") {
+            if (!screenReadingEnabled) {
+                status.text = "Turn on DSB Voice screen reading first."
+            } else {
+                DsbAccessibilityService.readCurrentScreen()
+                status.text = "Reading the current screen."
+            }
         }
         val enableService = makeButton("Set up screen reading") {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -140,6 +163,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         layout.addView(heading, matchWrap())
         layout.addView(intro, matchWrap())
         layout.addView(serviceStatus, matchWrap())
+        layout.addView(readingSwitch, matchWrap())
+        layout.addView(readScreen, matchWrap())
         layout.addView(enableService, matchWrap())
         layout.addView(status, matchWrap())
         layout.addView(heardText, matchWrap())
@@ -216,8 +241,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                     if (words != null) {
                         heardText.text = words
-                        status.text = "I heard you."
-                        speaker?.speak(words, TextToSpeech.QUEUE_FLUSH, null, "dsb-repeat")
+                        handleVoiceCommand(words)
                     } else {
                         status.text = "No speech was detected."
                     }
@@ -231,6 +255,47 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to DSB Voice")
             }
             speech.startListening(intent)
+        }
+    }
+
+    private fun handleVoiceCommand(spoken: String) {
+        val command = spoken.lowercase(Locale.getDefault()).trim()
+        when {
+            command.contains("read screen") || command.contains("read this screen") -> {
+                if (screenReadingEnabled) {
+                    status.text = "Reading the current screen."
+                    DsbAccessibilityService.readCurrentScreen()
+                } else {
+                    status.text = "Screen reading is off. Turn it on first."
+                    speaker?.speak(status.text.toString(), TextToSpeech.QUEUE_FLUSH, null, "dsb-command")
+                }
+            }
+            command == "stop reading" || command == "be quiet" || command == "stop speaking" -> {
+                DsbAccessibilityService.stopSpeaking()
+                speaker?.stop()
+                status.text = "Speech stopped."
+            }
+            command.contains("turn screen reading on") || command == "start reading" -> {
+                screenReadingEnabled = true
+                prefs.edit().putBoolean("screen_reading_enabled", true).apply()
+                status.text = "Screen reading is on."
+                speaker?.speak(status.text.toString(), TextToSpeech.QUEUE_FLUSH, null, "dsb-command")
+            }
+            command.contains("turn screen reading off") || command == "stop screen reading" -> {
+                screenReadingEnabled = false
+                prefs.edit().putBoolean("screen_reading_enabled", false).apply()
+                status.text = "Screen reading is off."
+                DsbAccessibilityService.stopSpeaking()
+                speaker?.speak(status.text.toString(), TextToSpeech.QUEUE_FLUSH, null, "dsb-command")
+            }
+            command.contains("open accessibility settings") -> {
+                status.text = "Opening accessibility settings."
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+            else -> {
+                status.text = "I heard you."
+                speaker?.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, "dsb-repeat")
+            }
         }
     }
 
