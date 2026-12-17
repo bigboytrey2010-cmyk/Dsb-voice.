@@ -17,6 +17,7 @@ class DsbAccessibilityService : AccessibilityService(), TextToSpeech.OnInitListe
     companion object {
         @Volatile private var activeService: DsbAccessibilityService? = null
         fun readCurrentScreen() { activeService?.readVisibleScreen() }
+        fun readAllCurrentScreen() { activeService?.readEntireScreen() }
         fun stopSpeaking() { activeService?.stopReading() }
         fun pauseReading() { activeService?.pauseReadingInternal() }
         fun resumeReading() { activeService?.resumeReadingInternal() }
@@ -74,6 +75,24 @@ class DsbAccessibilityService : AccessibilityService(), TextToSpeech.OnInitListe
             speakOnce("I couldn't find readable text or image descriptions on this screen.")
         } else {
             speakCurrentItem()
+        }
+    }
+
+    private fun readEntireScreen() {
+        if (!isScreenReadingEnabled()) return
+        val root = rootInActiveWindow ?: run {
+            speakOnce("I can't read this screen.")
+            return
+        }
+        val allText = mutableListOf<String>()
+        collectText(root, allText, 0)
+        root.recycle()
+        val content = allText.distinct().take(60).joinToString(". ")
+        if (content.isBlank()) {
+            speakOnce("I couldn't find readable text or image descriptions on this screen.")
+        } else {
+            paused = false
+            speaker?.speak(content, TextToSpeech.QUEUE_FLUSH, null, "dsb-read-all")
         }
     }
 
