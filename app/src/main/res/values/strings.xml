@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">DSB Voice</string>
+    <string name="dsb_accessibility_service_description">Reads focused screen items and selected screen and notification changes aloud. Enable only if you want DSB Voice to speak this information.</string>
+</resources>
