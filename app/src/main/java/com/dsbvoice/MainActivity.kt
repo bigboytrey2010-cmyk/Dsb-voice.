@@ -120,7 +120,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val moreVoices = makeButton("Install or manage voices") {
             try {
-                startActivity(Intent(Settings.ACTION_TEXT_TO_SPEECH_SETTINGS))
+                startActivity(Intent("com.android.settings.TTS_SETTINGS"))
             } catch (_: Exception) {
                 status.text = "Open Android Settings, then Text-to-speech output, to install more voices."
             }
