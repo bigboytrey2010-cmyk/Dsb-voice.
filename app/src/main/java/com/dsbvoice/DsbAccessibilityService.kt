@@ -220,6 +220,10 @@ class DsbAccessibilityService : AccessibilityService(), TextToSpeech.OnInitListe
             val prefs = getSharedPreferences("dsb_voice_settings", MODE_PRIVATE)
             speaker?.setSpeechRate(prefs.getFloat("speech_rate", 1.0f))
             speaker?.setPitch(prefs.getFloat("speech_pitch", 1.0f))
+            val selectedVoiceName = prefs.getString("selected_voice_name", null)
+            speaker?.voices?.firstOrNull { it.name == selectedVoiceName }?.let { selected ->
+                speaker?.voice = selected
+            }
         }
     }
 
