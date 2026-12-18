@@ -118,6 +118,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             DsbAccessibilityService.copyLastSpokenPhrase()
             status.text = "Copying the last spoken phrase."
         }
+        val moreVoices = makeButton("Install or manage voices") {
+            try {
+                startActivity(Intent(Settings.ACTION_TEXT_TO_SPEECH_SETTINGS))
+            } catch (_: Exception) {
+                status.text = "Open Android Settings, then Text-to-speech output, to install more voices."
+            }
+        }
         val pauseReading = makeButton("Pause reading") { DsbAccessibilityService.pauseReading(); status.text = "Reading paused." }
         val resumeReading = makeButton("Resume reading") { DsbAccessibilityService.resumeReading(); status.text = "Reading resumed." }
         val nextItem = makeButton("Next item") { DsbAccessibilityService.nextItem(); status.text = "Moving to the next item." }
@@ -214,6 +221,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         layout.addView(readScreen, matchWrap())
         layout.addView(readFromTop, matchWrap())
         layout.addView(copyPhrase, matchWrap())
+        layout.addView(moreVoices, matchWrap())
         layout.addView(readAllScreen, matchWrap())
         layout.addView(pauseReading, matchWrap())
         layout.addView(resumeReading, matchWrap())
@@ -393,11 +401,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun populateVoicePicker() {
         val engine = speaker ?: return
         val voices = engine.voices
-            ?.filter { it.locale.language == Locale.getDefault().language && !it.isNetworkConnectionRequired }
+            ?.filter { it.locale.language == Locale.getDefault().language }
             ?.sortedBy { it.name }
             .orEmpty()
             .ifEmpty {
-                engine.voices?.filter { !it.isNetworkConnectionRequired }?.sortedBy { it.name }.orEmpty()
+                engine.voices?.sortedBy { it.name }.orEmpty()
             }
         availableVoices = voices
         val labels = voices.map { voice ->
