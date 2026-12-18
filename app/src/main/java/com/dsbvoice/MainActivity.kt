@@ -11,12 +11,16 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.Switch
+import android.widget.Spinner
+import android.widget.ArrayAdapter
+import android.widget.AdapterView
 import android.widget.TextView
 import java.util.Locale
 
@@ -30,6 +34,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var speechRate = 1.0f
     private var speechPitch = 1.0f
     private var screenReadingEnabled = true
+    private var voicePicker: Spinner? = null
+    private var availableVoices: List<Voice> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -171,6 +177,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val testVoice = makeButton("Test voice settings") {
             speaker?.speak("Hello. This is DSB Voice.", TextToSpeech.QUEUE_FLUSH, null, "dsb-test")
         }
+        val voiceLabel = TextView(this).apply {
+            text = "Choose a speech voice"
+            textSize = 18f
+            setPadding(0, dp(18), 0, dp(6))
+        }
+        voicePicker = Spinner(this).apply {
+            contentDescription = "Choose the voice DSB Voice uses to speak"
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
+                override fun onItemSelected(parent: AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                    val selected = availableVoices.getOrNull(position) ?: return
+                    prefs.edit().putString("selected_voice_name", selected.name).apply()
+                    speaker?.voice = selected
+                    status.text = "Voice changed to ${selected.name}."
+                }
+            }
+        }
 
         layout.addView(heading, matchWrap())
         layout.addView(intro, matchWrap())
@@ -195,6 +218,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         layout.addView(pitchSlider, matchWrap())
         layout.addView(pitchValue, matchWrap())
         layout.addView(testVoice, matchWrap())
+        layout.addView(voiceLabel, matchWrap())
+        layout.addView(voicePicker, matchWrap())
         setContentView(layout)
         updateServiceStatus()
     }
@@ -347,6 +372,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             speaker?.language = Locale.getDefault()
             speaker?.setSpeechRate(speechRate)
             speaker?.setPitch(speechPitch)
+            populateVoicePicker()
+        }
+    }
+
+    private fun populateVoicePicker() {
+        val engine = speaker ?: return
+        val voices = engine.voices
+            ?.filter { it.locale.language == Locale.getDefault().language && !it.isNetworkConnectionRequired }
+            ?.sortedBy { it.name }
+            .orEmpty()
+            .ifEmpty {
+                engine.voices?.filter { !it.isNetworkConnectionRequired }?.sortedBy { it.name }.orEmpty()
+            }
+        availableVoices = voices
+        val labels = voices.map { voice ->
+            "${voice.name} — ${voice.locale.displayName}"
+        }
+        val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, labels).apply {
+            setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        }
+        voicePicker?.adapter = adapter
+        val savedName = prefs.getString("selected_voice_name", null)
+        val selectedIndex = voices.indexOfFirst { it.name == savedName }.let { if (it >= 0) it else 0 }
+        if (voices.isNotEmpty()) {
+            voicePicker?.setSelection(selectedIndex, false)
+            engine.voice = voices[selectedIndex]
+        }
+        if (voices.isEmpty()) {
+            status.text = "No additional installed voices were found. Add voices in Android text-to-speech settings."
         }
     }
 
