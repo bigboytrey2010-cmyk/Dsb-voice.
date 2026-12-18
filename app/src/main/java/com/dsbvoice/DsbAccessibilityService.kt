@@ -36,11 +36,13 @@ class DsbAccessibilityService : AccessibilityService(), TextToSpeech.OnInitListe
         when (event.eventType) {
             AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED,
             AccessibilityEvent.TYPE_VIEW_FOCUSED,
+            AccessibilityEvent.TYPE_VIEW_HOVER_ENTER,
             AccessibilityEvent.TYPE_VIEW_CLICKED,
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
             AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED -> announceEvent(event)
-            // Scrolling changes the viewport; it is not a request to reread the whole screen.
-            // Focus events announce the item reached by TalkBack-style navigation.
+            // Finger exploration announces the item directly under the user's finger.
+            // Scrolling changes the viewport; it must not trigger a full-screen reread.
+            AccessibilityEvent.TYPE_VIEW_HOVER_EXIT,
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> Unit
             AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> announceTypedText(event)
         }
