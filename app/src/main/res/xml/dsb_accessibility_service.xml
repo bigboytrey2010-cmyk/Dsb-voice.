@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeViewAccessibilityFocused|typeViewFocused|typeViewClicked|typeWindowStateChanged|typeNotificationStateChanged|typeViewScrolled|typeViewTextChanged"
+    android:accessibilityEventTypes="typeViewAccessibilityFocused|typeViewFocused|typeViewClicked|typeWindowStateChanged|typeNotificationStateChanged|typeViewScrolled|typeViewTextChanged|typeViewHoverEnter"
     android:accessibilityFeedbackType="feedbackSpoken"
-    android:accessibilityFlags="flagReportViewIds"
+    android:accessibilityFlags="flagReportViewIds|flagRequestTouchExplorationMode"
     android:canRetrieveWindowContent="true"
+    android:canRequestTouchExplorationMode="true"
     android:description="@string/dsb_accessibility_service_description"
     android:notificationTimeout="100" />
