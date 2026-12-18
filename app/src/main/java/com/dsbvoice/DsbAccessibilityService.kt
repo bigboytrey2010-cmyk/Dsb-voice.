@@ -10,6 +10,7 @@ class DsbAccessibilityService : AccessibilityService(), TextToSpeech.OnInitListe
     private var speaker: TextToSpeech? = null
     private var lastAnnouncement = ""
     private var lastAnnouncementAt = 0L
+    private var lastSpokenPhrase = ""
     private val screenItems = mutableListOf<String>()
     private var currentItem = 0
     private var paused = false
@@ -23,6 +24,7 @@ class DsbAccessibilityService : AccessibilityService(), TextToSpeech.OnInitListe
         fun resumeReading() { activeService?.resumeReadingInternal() }
         fun nextItem() { activeService?.moveItem(1) }
         fun previousItem() { activeService?.moveItem(-1) }
+        fun copyLastSpokenPhrase() { activeService?.copyLastSpokenPhraseInternal() }
     }
 
     override fun onServiceConnected() {
@@ -145,6 +147,7 @@ class DsbAccessibilityService : AccessibilityService(), TextToSpeech.OnInitListe
             speakOnce("I couldn't find readable text or image descriptions on this screen.")
         } else {
             paused = false
+            lastSpokenPhrase = content
             speaker?.speak(content, TextToSpeech.QUEUE_FLUSH, null, "dsb-read-all")
         }
     }
@@ -169,7 +172,8 @@ class DsbAccessibilityService : AccessibilityService(), TextToSpeech.OnInitListe
     private fun speakCurrentItem() {
         if (paused || screenItems.isEmpty()) return
         val item = screenItems.getOrNull(currentItem) ?: return
-        speaker?.speak("Item ${currentItem + 1} of ${screenItems.size}. $item", TextToSpeech.QUEUE_FLUSH, null, "dsb-item")
+        lastSpokenPhrase = "Item ${currentItem + 1} of ${screenItems.size}. $item"
+        speaker?.speak(lastSpokenPhrase, TextToSpeech.QUEUE_FLUSH, null, "dsb-item")
     }
 
     private fun pauseReadingInternal() {
@@ -205,12 +209,23 @@ class DsbAccessibilityService : AccessibilityService(), TextToSpeech.OnInitListe
         speaker?.stop()
     }
 
+    private fun copyLastSpokenPhraseInternal() {
+        if (lastSpokenPhrase.isBlank()) {
+            speaker?.speak("There is no recent phrase to copy.", TextToSpeech.QUEUE_FLUSH, null, "dsb-copy-empty")
+            return
+        }
+        val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("DSB Voice spoken phrase", lastSpokenPhrase))
+        speaker?.speak("Copied the last spoken phrase.", TextToSpeech.QUEUE_FLUSH, null, "dsb-copy")
+    }
+
     private fun speakOnce(message: String) {
         if (message.isBlank() || paused) return
         val now = System.currentTimeMillis()
         if (message == lastAnnouncement && now - lastAnnouncementAt < 1500L) return
         lastAnnouncement = message
         lastAnnouncementAt = now
+        lastSpokenPhrase = message
         speaker?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "dsb-screen-reading")
     }
 
