@@ -106,6 +106,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 status.text = "Reading the current screen."
             }
         }
+        val readFromTop = makeButton("Read from the top") {
+            if (screenReadingEnabled) {
+                DsbAccessibilityService.readCurrentScreen()
+                status.text = "Reading from the top."
+            } else {
+                status.text = "Turn on DSB Voice screen reading first."
+            }
+        }
+        val copyPhrase = makeButton("Copy last spoken phrase") {
+            DsbAccessibilityService.copyLastSpokenPhrase()
+            status.text = "Copying the last spoken phrase."
+        }
         val pauseReading = makeButton("Pause reading") { DsbAccessibilityService.pauseReading(); status.text = "Reading paused." }
         val resumeReading = makeButton("Resume reading") { DsbAccessibilityService.resumeReading(); status.text = "Reading resumed." }
         val nextItem = makeButton("Next item") { DsbAccessibilityService.nextItem(); status.text = "Moving to the next item." }
@@ -200,6 +212,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         layout.addView(serviceStatus, matchWrap())
         layout.addView(readingSwitch, matchWrap())
         layout.addView(readScreen, matchWrap())
+        layout.addView(readFromTop, matchWrap())
+        layout.addView(copyPhrase, matchWrap())
         layout.addView(readAllScreen, matchWrap())
         layout.addView(pauseReading, matchWrap())
         layout.addView(resumeReading, matchWrap())
